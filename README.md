@@ -1,6 +1,6 @@
 # Le QG des Sentinelles
 
-Site de formation des élèves Sentinelles (LP Saint-Bénigne, Pontarlier).
+Site de formation des élèves Sentinelles (LP Saint-Bénigne, Pontarlier) : https://qg-sentinelles.github.io/
 
 Version 100 % locale : aucun compte, aucun serveur, aucune donnée envoyée.
 
