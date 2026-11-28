@@ -18,40 +18,33 @@
 <p class="chapo">Ce que tu as appris et réalisé. Visible uniquement par toi.</p>
 <p id="message" class="alerte" role="status" aria-live="polite" hidden></p>
 
-<form id="zone-connexion" class="bloc outils">
-<h2>Connexion</h2>
-<label for="code">Identifiant Sentinelle</label>
-<input id="code" maxlength="7" autocomplete="username" autocapitalize="characters" required>
-<label for="mdp">Mot de passe (ou code provisoire)</label>
-<input id="mdp" type="password" autocomplete="current-password" required>
-<button class="btn" type="submit">Me connecter</button>
-<p class="chapo">Première connexion ? Saisis le code provisoire remis par ton référent.</p>
-</form>
-
-<form id="zone-changement" class="bloc outils" hidden>
-<h2>Choisis ton mot de passe</h2>
-<label for="nv-mdp">Nouveau mot de passe (8 caractères minimum)</label>
-<input id="nv-mdp" type="password" autocomplete="new-password" minlength="8" required>
-<label for="nv-mdp2">Répète-le</label>
-<input id="nv-mdp2" type="password" autocomplete="new-password" minlength="8" required>
-<button class="btn" type="submit">Enregistrer</button>
-</form>
-
-<div id="zone-profil" hidden>
+<div id="zone-profil">
 <div class="stats">
 <div><b id="p-niveau">—</b><span>Niveau</span></div>
 <div><b id="p-score">—</b><span>Score</span></div>
 <div><b id="p-badges">—</b><span>Badges</span></div>
 </div>
+<section class="bloc"><h2>Mes missions</h2><div id="mes-missions"></div></section>
+<section class="bloc"><h2>Mes documents PDF</h2>
+<p class="chapo">Ton bilan ne porte aucun nom. Tu peux le montrer à un référent pour qu’il note les badges qu’il te remet.</p>
+<button id="btn-portfolio" class="btn" type="button">📄 Mon bilan de progression (PDF)</button>
+<button id="btn-certificat" class="btn" type="button">📄 Mon certificat (PDF)</button>
+<p class="discret">Dans la fenêtre qui s’ouvre, choisis « Enregistrer au format PDF » comme imprimante.</p>
+</section>
 <section class="bloc"><h2>Mes badges</h2><div id="liste-badges"></div></section>
-<button id="btn-portfolio" class="btn" type="button">Télécharger mon portfolio (PDF)</button>
-<button id="btn-certificat" class="btn" type="button">Télécharger mon certificat (PDF)</button>
-<p class="chapo">Dans la fenêtre qui s’ouvre, choisis « Enregistrer au format PDF » comme imprimante.</p>
-<button id="btn-deco" class="btn" type="button">Me déconnecter</button>
+<section class="bloc"><h2>Ma progression sur cet appareil</h2>
+<p class="chapo">Ta progression est enregistrée uniquement dans ce navigateur, sur cet appareil. Personne d’autre ne la voit, pas même les référents. Si tu effaces les données du navigateur, elle disparaît.</p>
+<button id="btn-sauver" class="btn" type="button">Télécharger une sauvegarde</button>
+<label class="btn btn-fichier" for="fichier-restaurer">Restaurer une sauvegarde</label>
+<input id="fichier-restaurer" type="file" accept=".json,application/json" hidden>
+<p class="discret">Utile si tu changes de téléphone. Le fichier ne contient que des codes de modules et des dates.</p>
+<button id="btn-effacer" class="btn btn-danger" type="button">Tout effacer sur cet appareil</button>
+</section>
 </div>
 </main>
 <div id="doc-impression" class="doc"></div>
 <script src="badges.js"></script>
+<script src="local.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -340,3 +340,31 @@ body.connecte .urgence-publique{display:none}
 .install-non{background:transparent;border:0;color:var(--brume);font:inherit;text-decoration:underline;cursor:pointer;padding:.4rem}
 html{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none}
 @media (display-mode:standalone){body{-webkit-user-select:none;user-select:none}input,textarea,.contenu,.chapo,p{-webkit-user-select:text;user-select:text}}
+
+/* ----- Version locale : PDF, choix des missions, sauvegarde ----- */
+.btn.btn-pdf{background:transparent;color:var(--or-clair);border:1px solid var(--or);font-weight:700;margin-top:.6rem}
+.btn.btn-pdf:hover{background:rgba(242,183,5,.12)}
+.btn.btn-fichier{text-align:center;box-sizing:border-box}
+.btn.btn-danger{background:transparent;color:#FF9B8A;border:1px solid #D9382A;font-weight:700;margin-top:.8rem}
+.choix-missions .puces{display:flex;flex-wrap:wrap;gap:.5rem;margin:.4rem 0 .9rem}
+.puce-case{display:flex;align-items:center;gap:.45rem;padding:.55rem .9rem;border:1px solid var(--brume);border-radius:999px;cursor:pointer;font-weight:700}
+.puce-case:has(input:checked){border-color:var(--or);color:var(--or-clair);background:rgba(242,183,5,.12)}
+.puce-case input{accent-color:var(--or);width:1.1rem;height:1.1rem;margin:0}
+#defi-zone p,#acc-defi p{margin:.3rem 0 .6rem}
+#defi-zone .fait,#acc-defi .fait{color:#7FE0AE;font-weight:700}
+@media print{
+.doc .doc-texte{margin:.4em 0;text-align:justify}
+.doc h3{font-size:12pt;margin:1em 0 .2em}
+.doc-encadre{border:1px solid #000;padding:.6em .9em;margin:.8em 0;break-inside:avoid}
+.doc-encadre-titre,.doc-petit-titre{font-weight:700;margin:.6em 0 .2em}
+.doc-encadre li{margin:.35em 0}
+.doc-retour{font-style:italic}
+.doc-liens li,.doc-note{overflow-wrap:anywhere}
+.doc-saut{break-before:page}
+.doc-ligne-vide{border-bottom:1px solid #000;height:1.6em;margin:0}
+.doc-cases{list-style:none;padding-left:0}
+.doc-pied{margin-top:2em;padding-top:.4em;border-top:1px solid #000;font-size:9pt;color:#444}
+.doc a{color:#000}
+.doc h1,.doc h2,.doc h3,.doc h4,.doc p,.doc li,.doc strong{color:#000;text-shadow:none}
+.doc .doc-note,.doc .doc-pied{color:#444}
+}

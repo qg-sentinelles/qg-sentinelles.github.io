@@ -17,38 +17,18 @@
 <div class="logo-accueil"><img src="img/mission-sentinelle.jpg" alt="Mission Sentinelle : voir, écouter, agir, protéger" width="780" height="780"></div>
 <p id="message" class="alerte" role="status" aria-live="polite" hidden></p>
 
-<form id="zone-connexion" class="bloc outils" hidden>
-<h2>Bienvenue au QG</h2>
-<p class="chapo">Connecte-toi pour accéder à ton espace.</p>
-<label for="code">Ton identifiant</label>
-<input id="code" maxlength="7" autocomplete="username" autocapitalize="characters" required>
-<label for="mdp">Mot de passe (ou code provisoire)</label>
-<input id="mdp" type="password" autocomplete="current-password" required>
-<button class="btn" type="submit">Me connecter</button>
-<p class="chapo">Première connexion ? Saisis le code provisoire remis par ton référent. Mot de passe oublié ? Demande un nouveau code à un référent.</p>
-</form>
-
 <aside id="urgence-publique" class="urgence-publique" aria-label="Besoin d’aide tout de suite">
 <h2>Besoin d’aide tout de suite ?</h2>
-<p>Pas besoin de te connecter.</p>
 <p><a class="appel-pub" href="tel:3018"><strong>3018</strong> harcèlement et cyberviolences, gratuit</a></p>
 <p><a class="appel-pub" href="tel:119"><strong>119</strong> enfance en danger, gratuit, 24h/24</a></p>
 <p><a class="appel-pub" href="tel:3114"><strong>3114</strong> idées noires, gratuit, 24h/24</a></p>
 <p class="discret">Danger immédiat : <a href="tel:112">112</a>.</p>
 </aside>
 
-<form id="zone-changement" class="bloc outils" hidden>
-<h2>Choisis ton mot de passe</h2>
-<label for="nv-mdp">Nouveau mot de passe (8 caractères minimum)</label>
-<input id="nv-mdp" type="password" autocomplete="new-password" minlength="8" required>
-<label for="nv-mdp2">Répète-le</label>
-<input id="nv-mdp2" type="password" autocomplete="new-password" minlength="8" required>
-<button class="btn" type="submit">Enregistrer</button>
-</form>
-
-<div id="zone-accueil" hidden>
+<div id="zone-accueil">
 <h2>Bienvenue au QG</h2>
-<p class="chapo">Apprends, agis et suis ta progression toute l’année.</p>
+<p class="chapo">Apprends, agis et suis ta progression toute l’année. Pas de compte, pas de mot de passe : tout reste sur ton téléphone.</p>
+<section id="acc-choix" class="bloc" hidden><h2>Tes missions</h2><div></div></section>
 <p class="lien-fiches"><a href="fiches.html">Voir les fiches des 4 missions →</a></p>
 <section class="bloc flash"><h2>Mission Flash de la semaine</h2><div id="acc-mission"><p class="vide">Chargement…</p></div></section>
 <section class="bloc"><h2>Défi du mois</h2><div id="acc-defi"><p class="vide">Chargement…</p></div></section>
@@ -56,6 +36,8 @@
 <section class="bloc"><h2>Ma progression</h2><div id="acc-progression"><p class="vide">Chargement…</p></div></section>
 </div>
 </main>
+<script src="badges.js"></script>
+<script src="local.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

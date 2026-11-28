@@ -3,7 +3,7 @@
 Usage : python3 tools/generer_data.py QG_Donnees.xlsx   (depuis la racine du site)
 Ne lit aucun onglet contenant des données personnelles."""
 import sys, json, datetime, os, openpyxl
-FEUILLES = ["FAQ","PARCOURS","MODULES","MISSIONS_FLASH","DEFIS","ACTUALITES","RESSOURCES","REUSSITES","BADGES","COMPETENCES","FICHES_MISSIONS"]
+FEUILLES = ["FAQ","PARCOURS","MODULES","MISSIONS_FLASH","DEFIS","ACTUALITES","RESSOURCES","REUSSITES","BADGES","COMPETENCES","FICHES_MISSIONS","QUIZ"]
 def txt(v):
     if v is None: return ""
     if isinstance(v, datetime.datetime):

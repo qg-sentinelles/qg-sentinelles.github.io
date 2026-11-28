@@ -1,7 +1,7 @@
 "use strict";
-
-// Adresse du serveur (fonction Supabase, région UE).
-const CONFIG = { API_URL: "https://sqbfowvsyhapkzaqkhib.supabase.co/functions/v1/smart-worker" };
+// Le QG des Sentinelles : version 100 % locale.
+// Aucun compte, aucun serveur : les contenus sont des fichiers du site (data/*.json)
+// et la progression reste sur l'appareil (voir local.js). Rien n'est envoyé.
 
 const PAGES = [
   { id: "index", href: "index.html", ico: "accueil", nom: "Accueil" },
@@ -33,41 +33,28 @@ function icone(nom) {
   return svg;
 }
 
-// Affiche l’annonce de badge juste sous un message (après avoir retiré la précédente).
-function annoncerSur(msg, noms) {
-  const ancien = msg.parentNode.querySelector(".annonce-badge");
-  if (ancien) ancien.remove();
-  if (!noms || !noms.length) return;
-  const tmp = document.createElement("div");
-  annonceBadges(noms, tmp).then(() => { const z = tmp.firstChild; if (z) msg.after(z); });
-}
-
 function el(tag, cls, txt) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   if (txt !== undefined) e.textContent = txt;
   return e;
 }
+function ligne(parent, tag, cls, txt) { const e = el(tag, cls, txt); parent.append(e); return e; }
+function remplir(id, contenu) { document.getElementById(id).replaceChildren(contenu); }
 
-// Lit un fichier de contenu public du site (FAQ, RESSOURCES…).
-// Feuilles de contenu (non personnelles) : gardées 5 minutes dans l'onglet pour éviter un aller-retour au serveur.
-const DUREE_MEMO_MS = 5 * 60 * 1000;
-async function lireFeuille(nom) {
-  const cle = "qg_f_" + nom;
-  try {
-    const brut = sessionStorage.getItem(cle);
-    if (brut) {
-      const m = JSON.parse(brut);
-      if (Date.now() - m.t < DUREE_MEMO_MS && Array.isArray(m.d)) return m.d;
-    }
-  } catch (e) { /* stockage indisponible : on relit le fichier */ }
-  // Les contenus (non personnels) sont de simples fichiers du site : data/NOM.json
-  const r = await fetch("data/" + nom + ".json");
-  if (!r.ok) throw new Error("Contenu indisponible");
-  const d = await r.json();
-  if (!Array.isArray(d)) throw new Error("Données invalides");
-  try { sessionStorage.setItem(cle, JSON.stringify({ t: Date.now(), d: d })); } catch (e) { /* tant pis */ }
-  return d;
+// Lit un fichier de contenu public du site (data/NOM.json), une seule fois par page.
+const FEUILLES = {};
+function lireFeuille(nom) {
+  if (!FEUILLES[nom]) {
+    FEUILLES[nom] = fetch("data/" + nom + ".json").then(r => {
+      if (!r.ok) throw new Error("Contenu indisponible");
+      return r.json();
+    }).then(d => {
+      if (!Array.isArray(d)) throw new Error("Données invalides");
+      return d;
+    }).catch(e => { delete FEUILLES[nom]; throw e; });
+  }
+  return FEUILLES[nom];
 }
 
 function construireCadre() {
@@ -84,17 +71,8 @@ function construireCadre() {
     if (p.id === page) a.setAttribute("aria-current", "page");
     nav.append(a);
   });
-  if (jeton() && page !== "referent") {
-    const q = el("button", "quitter", "Quitter");
-    q.type = "button";
-    q.setAttribute("aria-label", "Me déconnecter");
-    q.addEventListener("click", quitter);
-    haut.append(q);
-    document.body.prepend(haut, nav);
-  } else {
-    document.body.prepend(haut);
-  }
-  if (jeton() && page !== "referent" && page !== "urgence") {
+  document.body.prepend(haut, nav);
+  if (page !== "urgence") {
     const sos = el("a", "sos");
     sos.href = "urgence.html";
     sos.setAttribute("aria-label", "Numéros d’urgence et d’écoute");
@@ -104,12 +82,193 @@ function construireCadre() {
   const pied = el("footer", "pied");
   const lien = el("a", null, "Mentions légales et confidentialité");
   lien.href = "mentions-legales.html";
-  const ref = el("a", null, "Espace référent");
-  ref.href = "referent.html";
-  pied.append(lien, document.createTextNode(" · "), ref);
+  pied.append(lien, document.createTextNode(" · Rien de ce que tu fais ici ne quitte ton appareil."));
   document.body.append(pied);
 }
 
+function dateDuJour() { return new Date().toLocaleDateString("fr-FR"); }
+function aujourdhui() { return new Date().toLocaleDateString("sv-SE"); } // AAAA-MM-JJ, heure locale
+function estIso(d) { return /^\d{4}-\d{2}-\d{2}$/.test(d || ""); }
+function enCours(l, debut, fin) {
+  const t = aujourdhui();
+  return estIso(l[debut]) && estIso(l[fin]) && l[debut] <= t && t <= l[fin];
+}
+function dateFr(iso) { return estIso(iso) ? iso.split("-").reverse().join("/") : ""; }
+
+// =====================================================================
+// PDF : le document est construit dans la page puis imprimé par le navigateur
+// (« Enregistrer au format PDF »). Rien n'est envoyé, aucun service extérieur.
+// =====================================================================
+function zoneImpression() {
+  let doc = document.getElementById("doc-impression");
+  if (!doc) { doc = el("div", "doc"); doc.id = "doc-impression"; document.body.append(doc); }
+  return doc;
+}
+function imprimer(nomFichier, construire, classe) {
+  const doc = zoneImpression();
+  doc.replaceChildren();
+  doc.className = "doc" + (classe ? " " + classe : "");
+  construire(doc);
+  const titre = document.title;
+  document.title = nomFichier;
+  window.addEventListener("afterprint", () => { document.title = titre; }, { once: true });
+  window.print();
+}
+function enteteDoc(doc, titre, sous) {
+  ligne(doc, "p", "doc-sur", "🛡️ Le QG des Sentinelles · LP Saint-Bénigne, Pontarlier");
+  ligne(doc, "h1", null, titre);
+  if (sous) ligne(doc, "p", "doc-note", sous);
+}
+function piedDoc(doc) {
+  ligne(doc, "p", "doc-pied", "Document édité le " + dateDuJour() + " depuis Le QG des Sentinelles. Besoin d’aide : 3018 (harcèlement, gratuit), 119 (enfance en danger), un adulte référent du lycée.");
+}
+function boutonPdf(libelle, action) {
+  const b = el("button", "btn btn-pdf", "📄 " + libelle);
+  b.type = "button";
+  b.addEventListener("click", action);
+  return b;
+}
+// Paragraphes séparés par des lignes vides.
+function paragraphes(doc, texte, cls) {
+  String(texte || "").split(/\n\s*\n/).map(t => t.trim()).filter(Boolean).forEach(t => ligne(doc, "p", cls || "doc-texte", t));
+}
+function nomFichier(t) { return String(t).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60); }
+
+// Un module dans un document : texte, mini-histoire avec tous les choix et leurs retours, liens.
+function docModule(doc, m, hist, niveauTitre) {
+  if (m.titre) ligne(doc, niveauTitre || "h2", null, m.titre);
+  if (m.duree) ligne(doc, "p", "doc-note", "Durée : " + m.duree);
+  paragraphes(doc, m.contenu);
+  const lignes = String((hist && hist.scenario) || "").split("\n").map(l => l.trim()).filter(Boolean);
+  if (lignes.length >= 3) {
+    const bloc = ligne(doc, "div", "doc-encadre");
+    ligne(bloc, "p", "doc-encadre-titre", "Mini-histoire : que fais-tu ?");
+    ligne(bloc, "p", null, lignes[0]);
+    const ul = ligne(bloc, "ul");
+    lignes.slice(1).forEach(l => {
+      const p = l.split("|");
+      if (p.length < 3) return;
+      const li = ligne(ul, "li");
+      li.append(el("strong", null, p[0].trim() + ". " + p[1].trim()), el("br"), el("span", "doc-retour", p.slice(2).join("|").trim()));
+    });
+  }
+  const liens = String((hist && hist.liens) || "").split("\n").map(l => l.trim()).filter(Boolean)
+    .map(l => l.split("|")).filter(p => p.length >= 2 && /^https:\/\//.test(p[1].trim()));
+  if (liens.length) {
+    ligne(doc, "p", "doc-petit-titre", "Pour aller plus loin");
+    const ul = ligne(doc, "ul", "doc-liens");
+    liens.forEach(p => ligne(ul, "li", null, p[0].trim() + " : " + p[1].trim()));
+  }
+}
+
+// Bilan de progression et certificat (aucun nom : le certificat a une ligne à remplir à la main).
+function imprimerDocument(type, d) {
+  if (type === "certificat") {
+    imprimer("Certificat-Sentinelle", doc => {
+      ligne(doc, "p", "doc-sur", "🛡️ Le QG des Sentinelles");
+      ligne(doc, "h1", null, "Certificat Sentinelle");
+      ligne(doc, "p", null, "Ce certificat est remis à");
+      ligne(doc, "p", "doc-blanc", "");
+      ligne(doc, "p", "doc-note", "(nom à écrire à la main)");
+      ligne(doc, "p", null, "pour son engagement dans la prévention du harcèlement au lycée et pour avoir validé le parcours de formation des Sentinelles.");
+      ligne(doc, "p", "doc-grand", "Niveau atteint : " + d.niveau);
+      ligne(doc, "p", null, "Score : " + d.score + " points · " + d.badges.length + " badges");
+      ligne(doc, "p", "doc-note", "Édité le " + dateDuJour());
+      const sg = ligne(doc, "div", "doc-signature");
+      ligne(sg, "span", null, "Signature du référent");
+    }, "doc-certificat");
+    return;
+  }
+  imprimer("Bilan-Sentinelle-" + aujourdhui(), doc => {
+    enteteDoc(doc, "Mon bilan Sentinelle", "Édité le " + dateDuJour() + (d.debut ? " · progression commencée le " + dateFr(d.debut) : "") + " · document sans nom, généré sur mon appareil");
+    const stats = ligne(doc, "div", "doc-stats");
+    [["Niveau", d.niveau], ["Score", String(d.score)], ["Badges", String(d.badges.length)]].forEach(([l, v]) => {
+      const c = ligne(stats, "div"); ligne(c, "b", null, v); ligne(c, "span", null, l);
+    });
+    if (d.missionsChoisies.length) ligne(doc, "p", null, "Mes missions : " + d.missionsChoisies.join(", "));
+    ligne(doc, "h2", null, "Ma formation");
+    const ul2 = ligne(doc, "ul");
+    d.parcours.forEach(p => ligne(ul2, "li", null, (p.total && p.faits === p.total ? "✔ " : "") + p.titre + " : " + p.faits + "/" + p.total + " modules"));
+    ligne(doc, "h2", null, "Mes actions");
+    const ul3 = ligne(doc, "ul");
+    const fam = Object.keys(d.missions);
+    if (fam.length) fam.forEach(f => ligne(ul3, "li", null, "Missions Flash " + f + " : " + d.missions[f]));
+    else ligne(ul3, "li", null, "Aucune Mission Flash pour l’instant.");
+    ligne(ul3, "li", null, "Défis relevés : " + d.defis);
+    ligne(doc, "h2", null, "Mes badges");
+    if (d.badges.length) {
+      if (CATALOGUE_BADGES) {
+        const rang = ligne(doc, "div", "doc-medailles");
+        d.badges.forEach(b => { const info = CATALOGUE_BADGES.filter(x => x.nom === b.nom)[0]; if (info) rang.append(medaille(info, true)); });
+      }
+      const ul = ligne(doc, "ul");
+      d.badges.forEach(b => ligne(ul, "li", null, b.nom + (b.date ? " (" + b.date + ")" : "")));
+    } else ligne(doc, "p", null, "Aucun badge pour l’instant.");
+    ligne(doc, "h2", null, "Badges remis par les référents");
+    ligne(doc, "p", "doc-note", "À compléter par Mme Lentisco ou M. Cordier.");
+    for (let i = 0; i < 3; i++) ligne(doc, "p", "doc-ligne-vide", "");
+    const sg = ligne(doc, "div", "doc-signature");
+    ligne(sg, "span", null, "Vu par le référent, date et signature");
+    piedDoc(doc);
+  });
+}
+
+// =====================================================================
+// Choix des missions (Voir, Écouter, Agir, Protéger) : gardé sur l'appareil.
+// =====================================================================
+function choixMissions(apres) {
+  const f = el("form", "choix-missions");
+  const deja = lireEtat().missions;
+  f.append(el("p", "chapo", "Coche la ou les missions que tu as choisies avec les référents. Tu pourras changer plus tard dans « Mon parcours »."));
+  const grille = el("div", "puces");
+  FAMILLES_MISSION.forEach(m => {
+    const lab = el("label", "puce-case");
+    const c = el("input"); c.type = "checkbox"; c.value = m; c.checked = deja.indexOf(m) >= 0;
+    lab.append(c, el("span", null, m));
+    grille.append(lab);
+  });
+  const ok = el("button", "btn", "Enregistrer mes missions"); ok.type = "submit";
+  const retour = el("p", "discret"); retour.setAttribute("role", "status");
+  f.append(grille, ok, retour);
+  f.addEventListener("submit", ev => {
+    ev.preventDefault();
+    const liste = [...f.querySelectorAll("input:checked")].map(c => c.value);
+    LOCAL.choisirMissions(liste);
+    retour.textContent = liste.length ? "C’est noté : " + liste.join(", ") + "." : "Aucune mission choisie pour l’instant.";
+    if (apres) apres(liste);
+  });
+  return f;
+}
+
+// Défi du mois : participation déclarée par l'élève, gardée sur l'appareil.
+async function blocDefi(zoneId) {
+  try {
+    const data = await lireFeuille("DEFIS");
+    const d = data.filter(l => enCours(l, "Date_Debut", "Date_Fin"))[0];
+    if (!d) { remplir(zoneId, el("p", "vide", "Pas de défi en cours.")); return; }
+    const c = el("div");
+    c.append(el("strong", null, d.Titre), el("p", null, d.Description));
+    if (d.Date_Fin) c.append(el("p", "discret", "Jusqu’au " + dateFr(d.Date_Fin) + "."));
+    const msg = el("div");
+    if (LOCAL.aParticipe(d.ID_Defi)) c.append(el("p", "fait", "✔ Tu as relevé ce défi."));
+    else {
+      const b = el("button", "btn", "J’ai participé à ce défi"); b.type = "button";
+      b.addEventListener("click", async () => {
+        const r = await LOCAL.participerDefi(d.ID_Defi);
+        if (r.erreur) { msg.replaceChildren(el("p", "alerte", r.erreur)); return; }
+        b.replaceWith(el("p", "fait", "✔ Tu as relevé ce défi. Bravo !"));
+        annonceBadges(r.nouveauxBadges, msg);
+      });
+      c.append(b);
+    }
+    c.append(msg);
+    remplir(zoneId, c);
+  } catch (e) { remplir(zoneId, el("p", "vide", "Impossible de charger le défi pour le moment.")); }
+}
+
+// =====================================================================
+// Pages
+// =====================================================================
 async function initFaq() {
   const zone = document.getElementById("faq-liste");
   const champ = document.getElementById("faq-recherche");
@@ -117,7 +276,6 @@ async function initFaq() {
   let data;
   try { data = await lireFeuille("FAQ"); }
   catch (e) { zone.replaceChildren(el("p", "vide", "Impossible de charger l’aide pour le moment. Réessaie plus tard.")); return; }
-  if (!data) { zone.replaceChildren(el("p", "vide", "Le centre d’aide sera relié à la base de données à l’étape 2.")); return; }
 
   [...new Set(data.map(f => f.Rubrique))].forEach(r => {
     const o = el("option", null, r); o.value = r; choix.append(o);
@@ -145,221 +303,92 @@ async function initFaq() {
   champ.addEventListener("input", afficher);
   choix.addEventListener("change", afficher);
   afficher();
-}
 
-function jeton() { return sessionStorage.getItem("qg_token") || ""; }
-
-// Retour visuel pendant l’attente du serveur (le serveur peut mettre un instant à répondre).
-let appelsEnCours = 0, minuteurAttente = null, boutonsOccupes = [];
-function messageAttente(action) {
-  if (action === "connexion") return "Connexion en cours… cela peut prendre quelques secondes.";
-  if (/^repondre/.test(action)) return "Validation en cours… ne ferme pas la page.";
-  return "Chargement… un instant.";
-}
-function debutAttente(action) {
-  appelsEnCours++;
-  if (appelsEnCours > 1) return;
-  clearTimeout(minuteurAttente);
-  minuteurAttente = setTimeout(() => {
-    let b = document.getElementById("attente");
-    if (!b) {
-      b = el("p", "attente");
-      b.id = "attente";
-      b.setAttribute("role", "status");
-      b.setAttribute("aria-live", "polite");
-      document.body.append(b);
-    }
-    b.textContent = messageAttente(action);
-    b.hidden = false;
-  }, 400);
-}
-function finAttente() {
-  appelsEnCours = Math.max(0, appelsEnCours - 1);
-  if (appelsEnCours > 0) return;
-  clearTimeout(minuteurAttente);
-  const b = document.getElementById("attente");
-  if (b) b.hidden = true;
-  boutonsOccupes.forEach(([btn, txt]) => { btn.disabled = false; btn.textContent = txt; });
-  boutonsOccupes = [];
-}
-// Bouton d’envoi d’un formulaire : désactivé et renommé pendant l’appel (évite le double clic).
-document.addEventListener("submit", ev => {
-  const btn = ev.submitter || ev.target.querySelector("button[type=submit]");
-  if (!btn || btn.disabled || appelsEnCours === 0) return;
-  boutonsOccupes.push([btn, btn.textContent]);
-  btn.disabled = true;
-  btn.textContent = "Un instant…";
-});
-
-async function appeler(action, extra) {
-  debutAttente(action);
-  try { return await appelerBrut(action, extra); }
-  finally { finAttente(); }
-}
-
-async function appelerBrut(action, extra) {
-  const r = await fetch(CONFIG.API_URL, {
-    method: "POST",
-    body: JSON.stringify(Object.assign({ action: action, token: jeton() }, extra || {}))
-  });
-  if (!r.ok) throw new Error("Réponse " + r.status);
-  const d = await r.json();
-  if (d && d.erreur && action !== "connexion") {
-    if (/Session expirée/.test(d.erreur)) { sessionStorage.removeItem("qg_token"); location.replace("index.html?s=expire"); return { erreur: d.erreur }; }
-    if (/Choisis d’abord ton mot de passe/.test(d.erreur) && document.body.dataset.page !== "index") { location.replace("index.html"); return { erreur: d.erreur }; }
-  }
-  return d;
-}
-
-async function quitter() {
-  try { await appeler("deconnexion"); } catch (e) { /* on quitte quand même */ }
-  sessionStorage.removeItem("qg_token");
-  location.replace("index.html");
-}
-
-function dateDuJour() { return new Date().toLocaleDateString("fr-FR"); }
-
-function ligne(parent, tag, cls, txt) { const e = el(tag, cls, txt); parent.append(e); return e; }
-
-// Construit le document imprimable (portfolio ou certificat) puis ouvre l’impression : « Enregistrer au format PDF ».
-function imprimerDocument(type, d) {
-  const doc = document.getElementById("doc-impression");
-  doc.replaceChildren();
-  if (type === "certificat") {
-    doc.className = "doc doc-certificat";
-    ligne(doc, "p", "doc-sur", "🛡️ Le QG des Sentinelles");
-    ligne(doc, "h1", null, "Certificat Sentinelle");
-    ligne(doc, "p", null, "Ce certificat est remis à");
-    ligne(doc, "p", "doc-blanc", "");
-    ligne(doc, "p", "doc-note", "(nom à écrire à la main)");
-    ligne(doc, "p", null, "Sentinelle " + d.code + ", pour son engagement dans la prévention du harcèlement au lycée et pour avoir validé l’ensemble du parcours de formation.");
-    ligne(doc, "p", "doc-grand", "Niveau atteint : " + d.niveau);
-    ligne(doc, "p", null, "Score : " + d.score + " points · " + d.badges.length + " badges");
-    ligne(doc, "p", "doc-note", "Délivré le " + dateDuJour());
-    const sg = ligne(doc, "div", "doc-signature");
-    ligne(sg, "span", null, "Signature du référent");
-  } else {
-    doc.className = "doc";
-    ligne(doc, "p", "doc-sur", "🛡️ Le QG des Sentinelles");
-    ligne(doc, "h1", null, "Portfolio Sentinelle");
-    ligne(doc, "p", "doc-note", "Sentinelle " + d.code + " · édité le " + dateDuJour() + " · document personnel, sans nom ni donnée personnelle");
-    const stats = ligne(doc, "div", "doc-stats");
-    [["Niveau", d.niveau], ["Score", String(d.score)], ["Badges", String(d.badges.length)]].forEach(([l, v]) => {
-      const c = ligne(stats, "div"); ligne(c, "b", null, v); ligne(c, "span", null, l);
+  const pdf = document.getElementById("faq-pdf");
+  if (pdf) pdf.append(boutonPdf("Télécharger l’aide en PDF", () => imprimer("Aide-QG-Sentinelles", doc => {
+    enteteDoc(doc, "Centre d’aide", "Les réponses du QG, à garder sous la main.");
+    let courante = "";
+    data.forEach(f => {
+      if (f.Rubrique !== courante) { courante = f.Rubrique; ligne(doc, "h2", null, courante); }
+      ligne(doc, "h3", null, f.Titre);
+      if (f.Explication) ligne(doc, "p", null, f.Explication);
+      [["Je peux", f.Je_Peux], ["J’évite", f.JEvite], ["Je demande de l’aide quand", f.Quand_Demander_Aide], ["À retenir", f.A_Retenir]]
+        .forEach(([t, v]) => { if (v) { const p = ligne(doc, "p"); p.append(el("strong", null, t + " : "), document.createTextNode(v)); } });
     });
-    ligne(doc, "h2", null, "Mes badges");
-    if (d.badges.length) {
-      if (CATALOGUE_BADGES) {
-        const rang = ligne(doc, "div", "doc-medailles");
-        d.badges.forEach(b => {
-          const info = CATALOGUE_BADGES.filter(x => x.nom === b.nom)[0];
-          if (info) rang.append(medaille(info, true));
-        });
-      }
-      const ul = ligne(doc, "ul");
-      d.badges.forEach(b => ligne(ul, "li", null, b.nom + (b.date ? " (" + b.date + ")" : "")));
-    } else ligne(doc, "p", null, "Aucun badge pour l’instant.");
-    ligne(doc, "h2", null, "Ma formation");
-    const ul2 = ligne(doc, "ul");
-    d.parcours.forEach(p => ligne(ul2, "li", null, p.titre + " : " + p.faits + "/" + p.total + " modules"));
-    ligne(doc, "h2", null, "Mes actions");
-    const ul3 = ligne(doc, "ul");
-    const fam = Object.keys(d.missions);
-    if (fam.length) fam.forEach(f => ligne(ul3, "li", null, "Missions Flash " + f + " : " + d.missions[f]));
-    else ligne(ul3, "li", null, "Aucune Mission Flash pour l’instant.");
-    ligne(ul3, "li", null, "Défis relevés : " + d.defis);
-  }
-  const titre = document.title;
-  document.title = (type === "certificat" ? "Certificat-" : "Portfolio-") + d.code;
-  window.addEventListener("afterprint", () => { document.title = titre; }, { once: true });
-  window.print();
+    piedDoc(doc);
+  })));
 }
 
 function initPortfolio() {
   const ID = id => document.getElementById(id);
-  const zones = ["zone-connexion", "zone-changement", "zone-profil"];
   const msg = ID("message");
   const dire = t => { msg.textContent = t || ""; msg.hidden = !t; };
-  const montrer = id => zones.forEach(z => { ID(z).hidden = z !== id; });
-  const agir = async f => {
-    try { await f(); } catch (e) { dire("Connexion impossible pour le moment. Réessaie plus tard."); }
-  };
+
+  if (!stockageDisponible()) dire("Ton navigateur n’enregistre rien (navigation privée ?). Ta progression sera perdue en fermant la page : pense à télécharger ton bilan PDF avant.");
 
   async function afficherProfil() {
-    const p = await appeler("profil");
-    if (p.erreur) { sessionStorage.removeItem("qg_token"); montrer("zone-connexion"); dire(p.erreur); return; }
-    if (p.referent) { await appeler("deconnexion"); sessionStorage.removeItem("qg_token"); montrer("zone-connexion"); dire("Ce compte est un compte référent : utilise l’Espace référent (lien en bas de page)."); return; }
-    if (p.doitChanger) { montrer("zone-changement"); dire("Première connexion : choisis ton mot de passe personnel."); return; }
-    ID("p-niveau").textContent = p.niveau;
-    ID("p-score").textContent = p.score;
-    ID("p-badges").textContent = p.badges.length;
-    await murBadges(ID("liste-badges"), p.badges);
-    montrer("zone-profil");
-    dire("");
+    try {
+      const p = await LOCAL.profil();
+      ID("p-niveau").textContent = p.niveau;
+      ID("p-score").textContent = p.score;
+      ID("p-badges").textContent = p.badges.length;
+      await murBadges(ID("liste-badges"), p.badges);
+    } catch (e) { dire("Impossible de charger ta progression pour le moment. Réessaie plus tard."); }
   }
-
-  ID("zone-connexion").addEventListener("submit", ev => {
-    ev.preventDefault();
-    agir(async () => {
-      const r = await appeler("connexion", { code: ID("code").value, mdp: ID("mdp").value });
-      ID("mdp").value = "";
-      if (r.erreur) { dire(r.erreur); return; }
-      sessionStorage.setItem("qg_token", r.token);
-      await afficherProfil();
-    });
-  });
-
-  ID("zone-changement").addEventListener("submit", ev => {
-    ev.preventDefault();
-    agir(async () => {
-      const a = ID("nv-mdp").value, b = ID("nv-mdp2").value;
-      if (a !== b) { dire("Les deux mots de passe ne sont pas identiques."); return; }
-      const r = await appeler("changerMdp", { nouveau: a });
-      if (r.erreur) { dire(r.erreur); return; }
-      ID("nv-mdp").value = ""; ID("nv-mdp2").value = "";
-      await afficherProfil();
-    });
-  });
+  ID("mes-missions").replaceChildren(choixMissions(() => afficherProfil()));
 
   async function document_(type) {
-    const d = await appeler("portfolio");
-    if (d.erreur) { dire(d.erreur); return; }
-    if (type === "certificat" && !d.certificat) {
-      dire("Le certificat se débloque quand tu as terminé le socle commun, les parcours de tes missions et le parcours « Sentinelle Confirmée ».");
-      return;
-    }
-    dire("");
-    imprimerDocument(type, d);
+    try {
+      const d = await LOCAL.portfolio();
+      await catalogueBadges().catch(() => null);
+      if (type === "certificat" && !d.certificat) {
+        dire(d.missionsChoisies.length
+          ? "Le certificat se débloque quand tu as terminé le socle commun (Découverte, Comprendre le harcèlement, Sentinelle Confirmée) et les parcours de tes missions."
+          : "Choisis d’abord tes missions (plus haut), puis termine le socle commun et les parcours de tes missions.");
+        return;
+      }
+      dire("");
+      imprimerDocument(type, d);
+    } catch (e) { dire("Impossible de préparer le document pour le moment."); }
   }
-  ID("btn-portfolio").addEventListener("click", () => agir(() => document_("portfolio")));
-  ID("btn-certificat").addEventListener("click", () => agir(() => document_("certificat")));
+  ID("btn-portfolio").addEventListener("click", () => document_("portfolio"));
+  ID("btn-certificat").addEventListener("click", () => document_("certificat"));
 
-  ID("btn-deco").addEventListener("click", () => agir(async () => {
-    await quitter();
-  }));
+  ID("btn-sauver").addEventListener("click", () => { LOCAL.exporter(); dire("Fichier de sauvegarde téléchargé. Garde-le pour toi : il ne contient ni nom ni réponse, seulement ta progression."); });
+  ID("fichier-restaurer").addEventListener("change", async ev => {
+    const f = ev.target.files[0];
+    ev.target.value = "";
+    if (!f) return;
+    const r = await LOCAL.importer(f);
+    if (r.erreur) { dire(r.erreur); return; }
+    dire("Progression restaurée.");
+    ID("mes-missions").replaceChildren(choixMissions(() => afficherProfil()));
+    await afficherProfil();
+  });
+  let arme = false;
+  const eff = ID("btn-effacer");
+  eff.addEventListener("click", async () => {
+    if (!arme) { arme = true; eff.textContent = "Confirmer : tout effacer sur cet appareil"; setTimeout(() => { arme = false; eff.textContent = "Tout effacer sur cet appareil"; }, 6000); return; }
+    effacerTout();
+    arme = false; eff.textContent = "Tout effacer sur cet appareil";
+    dire("Toute ta progression a été effacée de cet appareil.");
+    ID("mes-missions").replaceChildren(choixMissions(() => afficherProfil()));
+    await afficherProfil();
+  });
 
-  montrer("zone-connexion");
-  if (!CONFIG.API_URL) { dire("La connexion n’est pas encore configurée."); return; }
-  if (jeton()) agir(afficherProfil);
+  demanderStockageDurable();
+  afficherProfil();
 }
 
 async function initMissions() {
   const zone = document.getElementById("flash-liste");
   const msg = document.getElementById("flash-message");
   const dire = t => { msg.textContent = t || ""; msg.hidden = !t; };
-  if (!CONFIG.API_URL || !jeton()) {
-    zone.replaceChildren(el("p", "vide", "Connecte-toi dans « Mon parcours » pour voir tes missions de la semaine."));
-    return;
-  }
+  blocDefi("defi-zone");
   async function charger() {
     let r;
-    try { r = await appeler("missionsSemaine"); }
+    try { r = await LOCAL.missionsSemaine(); }
     catch (e) { zone.replaceChildren(el("p", "vide", "Impossible de charger les missions pour le moment. Réessaie plus tard.")); return; }
-    if (r.erreur) {
-      if (/expir/i.test(r.erreur)) sessionStorage.removeItem("qg_token");
-      zone.replaceChildren(el("p", "vide", r.erreur));
-      return;
-    }
     const ul = el("ul", "missions");
     r.missions.forEach(m => {
       const li = el("li");
@@ -375,10 +404,8 @@ async function initMissions() {
         const b = el("button", "btn", "J’ai fait la mission : prouver en 2 questions");
         b.type = "button";
         b.addEventListener("click", () => ouvrirQuiz({ id: m.code }, b, zq, {
-          quiz: "quizMission", rep: "repondreMission", cle: "codeMF", ok: "Mission validée, bravo !",
-          relire: "Relis la consigne puis réessaie.",
-          dire: dire,
-          apres: async () => { await charger(); }
+          type: "mission", ok: "Mission validée, bravo !", relire: "Relis la consigne puis réessaie.",
+          dire: dire, apres: () => charger()
         }));
         li.append(b, zq);
       }
@@ -389,13 +416,13 @@ async function initMissions() {
   await charger();
 }
 
-// Quiz (module ou Mission Flash) : questions à choix, correction immédiate avec explications.
-// opt : { quiz, rep, cle, dire, apres, ok, relire }
+// Quiz (module ou Mission Flash) : correction immédiate sur l'appareil, avec explications.
+// opt : { type: "module" | "mission", dire, apres, ok, relire }
 async function ouvrirQuiz(m, bouton, zone, opt) {
   const dire = opt.dire;
   bouton.disabled = true;
   let d;
-  try { d = await appeler(opt.quiz, { [opt.cle]: m.id }); }
+  try { d = await LOCAL.questions(m.id); }
   catch (e) { dire("Quiz indisponible pour le moment. Réessaie plus tard."); bouton.disabled = false; return; }
   if (d.erreur) { dire(d.erreur); bouton.disabled = false; return; }
   dire("");
@@ -430,13 +457,11 @@ async function ouvrirQuiz(m, bouton, zone, opt) {
     });
     if (Object.keys(reponses).length < d.questions.length) { bilan.textContent = "Réponds aux " + d.questions.length + " questions avant de valider."; return; }
     env.disabled = true;
-    const libelle = env.textContent;
-    env.textContent = "Validation en cours…";
     let r;
-    try { r = await appeler(opt.rep, { [opt.cle]: m.id, reponses: reponses }); }
-    catch (e) { bilan.textContent = "Envoi impossible pour le moment. Réessaie plus tard."; env.disabled = false; env.textContent = libelle; return; }
-    env.textContent = libelle;
+    try { r = await LOCAL.repondre(opt.type, m.id, reponses); }
+    catch (e) { bilan.textContent = "Validation impossible pour le moment. Réessaie plus tard."; env.disabled = false; return; }
     if (r.erreur) { bilan.textContent = r.erreur; env.disabled = false; return; }
+    env.hidden = true;
     r.resultats.forEach(x => {
       const fs = form.querySelector('fieldset[data-id="' + x.id + '"]');
       fs.classList.add(x.juste ? "juste" : "faux");
@@ -476,7 +501,7 @@ async function chargerCPS() {
   } catch (e) { return { cps: {}, histoires: {} }; }
 }
 
-// Mini-histoire à choix : 1re ligne = situation ; lignes suivantes « A|choix|retour ». Aucune note, aucun envoi.
+// Mini-histoire à choix : 1re ligne = situation ; lignes suivantes « A|choix|retour ». Aucune note, rien n'est gardé.
 function blocHistoire(h) {
   const zone = el("div", "histoire");
   const lignes = (h.scenario || "").split("\n").map(l => l.trim()).filter(Boolean);
@@ -515,28 +540,24 @@ async function initParcours() {
   const zone = document.getElementById("parcours-liste");
   const msg = document.getElementById("parcours-message");
   const dire = t => { msg.textContent = t || ""; msg.hidden = !t; };
-  if (!CONFIG.API_URL || !jeton()) {
-    zone.replaceChildren(el("p", "vide", "Connecte-toi dans « Mon parcours » pour suivre tes parcours de formation."));
-    return;
-  }
   const ouverts = new Set();
-  const donneesP = chargerCPS(); // lancé en même temps que « parcours » : on n'additionne plus les attentes
+  const donneesP = chargerCPS();
   let cps = {}, histoires = {};
   async function charger() {
     let r;
     try {
-      const res = await Promise.all([appeler("parcours"), donneesP]);
+      const res = await Promise.all([LOCAL.parcours(), donneesP]);
       r = res[0]; cps = res[1].cps; histoires = res[1].histoires;
     }
     catch (e) { zone.replaceChildren(el("p", "vide", "Impossible de charger les parcours pour le moment. Réessaie plus tard.")); return; }
-    if (r.erreur) {
-      if (/expir/i.test(r.erreur)) sessionStorage.removeItem("qg_token");
-      zone.replaceChildren(el("p", "vide", r.erreur));
-      return;
-    }
     const frag = document.createDocumentFragment();
     let premierOuvert = false;
-    if (r.missions && r.missions.length) frag.append(el("p", "mes-missions", "Tes missions : " + r.missions.join(" · ")));
+    if (r.missions.length) frag.append(el("p", "mes-missions", "Tes missions : " + r.missions.join(" · ")));
+    else {
+      const p = el("p", "mes-missions");
+      p.append("Tu n’as pas encore choisi tes missions : tous les parcours te sont proposés. ", Object.assign(el("a", null, "Choisir mes missions"), { href: "portfolio.html" }));
+      frag.append(p);
+    }
     const ordonnes = r.parcours.filter(p => p.recommande).concat(r.parcours.filter(p => !p.recommande));
     let extraAnnonce = false;
     ordonnes.forEach(p => {
@@ -552,6 +573,14 @@ async function initParcours() {
       d.append(el("summary", null, (termine ? "✔ " : "") + p.ordre + ". " + p.titre + " (" + p.faits + "/" + p.total + ")"));
       const c = el("div");
       if (p.description) c.append(el("p", "chapo", p.description + (p.badge ? " · Badge : " + p.badge : "")));
+      c.append(boutonPdf("Livret du parcours en PDF", () => imprimer("Parcours-" + p.ordre + "-" + nomFichier(p.titre), doc => {
+        enteteDoc(doc, "Parcours " + p.ordre + " : " + p.titre, p.description + " · " + p.total + " modules");
+        p.modules.forEach((m, i) => {
+          const s = ligne(doc, "section", i ? "doc-saut" : null);
+          docModule(s, m, histoires[m.id]);
+        });
+        piedDoc(doc);
+      })));
       const ol = el("ol", "modules");
       p.modules.forEach(m => {
         const li = el("li");
@@ -559,11 +588,17 @@ async function initParcours() {
         t.append(el("strong", null, m.titre), el("span", null, (m.fait ? "✔ Terminé" : m.disponible ? "À faire" : "À venir") + (m.duree ? " · " + m.duree : "")));
         if (cps[m.id]) t.append(el("span", "cps-etiquette", "Tu travailles : " + cps[m.id]));
         const hist = (m.disponible || m.fait) && histoires[m.id] ? blocHistoire(histoires[m.id]) : null;
-        if (m.contenu && m.disponible) { t.append(el("p", "contenu", m.contenu)); if (hist) t.append(hist); }
+        const pdf = () => boutonPdf("Ce module en PDF", () => imprimer("Module-" + m.id + "-" + nomFichier(m.titre), doc => {
+          enteteDoc(doc, m.titre, "Parcours " + p.ordre + " : " + p.titre);
+          docModule(doc, Object.assign({}, m, { titre: "" }), histoires[m.id], "h2");
+          piedDoc(doc);
+        }));
+        if (m.contenu && m.disponible) { t.append(el("p", "contenu", m.contenu)); if (hist) t.append(hist); t.append(pdf()); }
         else if (m.contenu && m.fait) {
           const dd = el("details", "relire");
           dd.append(el("summary", null, "Relire le module"), el("p", "contenu", m.contenu));
           if (hist) dd.append(hist);
+          dd.append(pdf());
           t.append(dd);
         }
         li.append(t);
@@ -572,7 +607,7 @@ async function initParcours() {
           const b = el("button", "btn", "Passer le quiz");
           b.type = "button";
           b.addEventListener("click", () => ouvrirQuiz(m, b, zq, {
-            quiz: "quiz", rep: "repondreQuiz", cle: "idModule", ok: "Module validé !", relire: "Relis le module puis réessaie.",
+            type: "module", ok: "Module validé !", relire: "Relis le module puis réessaie.",
             dire: dire, apres: () => charger()
           }));
           li.append(b, zq);
@@ -585,79 +620,26 @@ async function initParcours() {
     });
     zone.replaceChildren(frag);
   }
+  demanderStockageDurable();
   await charger();
 }
 
-function aujourdhui() { return new Date().toLocaleDateString("sv-SE"); } // AAAA-MM-JJ, heure locale
+function initAccueil() {
+  document.body.classList.add("connecte");
 
-function estIso(d) { return /^\d{4}-\d{2}-\d{2}$/.test(d || ""); }
-
-function enCours(l, debut, fin) {
-  const t = aujourdhui();
-  return estIso(l[debut]) && estIso(l[fin]) && l[debut] <= t && t <= l[fin];
-}
-
-function remplir(id, contenu) {
-  document.getElementById(id).replaceChildren(contenu);
-}
-
-function initEntree() {
-  const ID = id => document.getElementById(id);
-  const msg = ID("message");
-  const dire = t => { msg.textContent = t || ""; msg.hidden = !t; };
-  const agir = async f => {
-    try { await f(); } catch (e) { dire("Connexion impossible pour le moment. Réessaie plus tard."); }
-  };
-  const montrer = id => ["zone-connexion", "zone-changement", "zone-accueil"].forEach(z => { ID(z).hidden = z !== id; });
-
-  const ouvrir = async () => {
-    const p = await appeler("profil");
-    if (p.erreur) { montrer("zone-connexion"); dire(p.erreur); return; }
-    if (p.referent) { location.replace("referent.html"); return; }
-    if (p.doitChanger) { montrer("zone-changement"); dire("Première connexion : choisis ton mot de passe personnel."); return; }
-    montrer("zone-accueil"); document.body.classList.add("connecte"); initAccueil();
-  };
-  montrer("zone-connexion");
-  if (/[?&]s=expire/.test(location.search)) dire("Ta session a expiré. Reconnecte-toi.");
-  if (!CONFIG.API_URL) { dire("La connexion n’est pas encore configurée."); return; }
-  if (jeton()) agir(ouvrir);
-
-  ID("zone-connexion").addEventListener("submit", ev => {
-    ev.preventDefault();
-    agir(async () => {
-      const r = await appeler("connexion", { code: ID("code").value, mdp: ID("mdp").value });
-      ID("mdp").value = "";
-      if (r.erreur) { dire(r.erreur); return; }
-      sessionStorage.setItem("qg_token", r.token);
-      if (r.doitChanger) { montrer("zone-changement"); dire("Première connexion : choisis ton mot de passe personnel."); return; }
-      if (r.role === "referent" || r.role === "admin") { location.replace("referent.html"); return; }
-      location.replace("index.html");
-    });
-  });
-
-  ID("zone-changement").addEventListener("submit", ev => {
-    ev.preventDefault();
-    agir(async () => {
-      const x = ID("nv-mdp").value, y = ID("nv-mdp2").value;
-      if (x !== y) { dire("Les deux mots de passe ne sont pas identiques."); return; }
-      const r = await appeler("changerMdp", { nouveau: x });
-      if (r.erreur) { dire(r.erreur); return; }
-      ID("nv-mdp").value = ""; ID("nv-mdp2").value = "";
-      const p = await appeler("profil");
-      if (p.referent) { location.replace("referent.html"); return; }
-      location.replace("index.html");
-    });
-  });
-}
-
-async function initAccueil() {
-  const connecte = !!(CONFIG.API_URL && jeton());
+  // Premier passage : choix des missions.
+  if (!lireEtat().missions.length) {
+    const z = document.getElementById("acc-choix");
+    if (z) {
+      z.hidden = false;
+      z.querySelector("div").replaceChildren(choixMissions(liste => { if (liste.length) setTimeout(() => { z.hidden = true; }, 1500); }));
+    }
+  }
 
   // Actualités : publiées et non expirées (3 maximum, les plus récentes d’abord)
   (async () => {
     try {
       const data = await lireFeuille("ACTUALITES");
-      if (!data) { remplir("acc-actus", el("p", "vide", "Les actualités apparaîtront ici.")); return; }
       const liste = data.filter(l => enCours(l, "Date_Publication", "Date_Expiration"))
         .sort((x, y) => y.Date_Publication.localeCompare(x.Date_Publication)).slice(0, 3);
       if (!liste.length) { remplir("acc-actus", el("p", "vide", "Pas d’actualité en ce moment.")); return; }
@@ -671,31 +653,11 @@ async function initAccueil() {
     } catch (e) { remplir("acc-actus", el("p", "vide", "Impossible de charger les actualités pour le moment.")); }
   })();
 
-  // Défi du mois : celui dont les dates couvrent aujourd’hui
-  (async () => {
-    try {
-      const data = await lireFeuille("DEFIS");
-      if (!data) { remplir("acc-defi", el("p", "vide", "Le défi du mois apparaîtra ici.")); return; }
-      const d = data.filter(l => enCours(l, "Date_Debut", "Date_Fin"))[0];
-      if (!d) { remplir("acc-defi", el("p", "vide", "Pas de défi en cours.")); return; }
-      const c = el("div");
-      c.append(el("strong", null, d.Titre), el("p", null, d.Description));
-      remplir("acc-defi", c);
-    } catch (e) { remplir("acc-defi", el("p", "vide", "Impossible de charger le défi pour le moment.")); }
-  })();
-
-  // Mission Flash et progression : seulement si l’élève est connecté
-  const invite = () => {
-    const p = el("p", "vide");
-    p.append("Connecte-toi dans ", Object.assign(el("a", null, "Mon parcours"), { href: "portfolio.html" }), " pour voir ceci.");
-    return p;
-  };
-  if (!connecte) { remplir("acc-mission", invite()); remplir("acc-progression", invite()); return; }
+  blocDefi("acc-defi");
 
   (async () => {
     try {
-      const r = await appeler("missionsSemaine");
-      if (r.erreur) { remplir("acc-mission", el("p", "vide", r.erreur)); return; }
+      const r = await LOCAL.missionsSemaine();
       const m = r.missions.filter(x => !x.fait)[0];
       const c = el("div");
       if (!m) { c.append(el("p", null, "Bravo, tu as fait toutes les missions de la semaine !")); }
@@ -710,13 +672,7 @@ async function initAccueil() {
 
   (async () => {
     try {
-      const [p, r] = await Promise.all([appeler("profil"), appeler("parcours")]);
-      if (p.erreur || r.erreur) {
-        const t = p.erreur || r.erreur;
-        if (/expir/i.test(t)) sessionStorage.removeItem("qg_token");
-        remplir("acc-progression", el("p", "vide", t)); return;
-      }
-      if (p.doitChanger) { remplir("acc-progression", invite()); return; }
+      const [p, r] = await Promise.all([LOCAL.profil(), LOCAL.parcours()]);
       let faits = 0, total = 0;
       r.parcours.forEach(x => { faits += x.faits; total += x.total; });
       const g = el("div", "stats");
@@ -728,163 +684,7 @@ async function initAccueil() {
   })();
 }
 
-async function initReferent() {
-  const ID = id => document.getElementById(id);
-  const zones = ["zone-connexion", "zone-changement", "zone-ref"];
-  const msg = ID("message");
-  const dire = t => { msg.textContent = t || ""; msg.hidden = !t; };
-  const montrer = id => zones.forEach(z => { ID(z).hidden = z !== id; });
-  const agir = async f => {
-    try { await f(); } catch (e) { dire("Connexion impossible pour le moment. Réessaie plus tard."); }
-  };
-  let vue = null;
-
-  function carte(s) {
-    const d = el("details");
-    d.append(el("summary", null, s.code + " · " + s.niveau + " · " + s.modules + "/" + vue.modulesTotal + " modules"));
-    const c = el("div");
-    c.append(el("p", null, "Missions Flash : " + s.missions + " · Défis : " + s.defis + " · Score : " + s.score));
-    if (!s.premiereConnexionFaite) c.append(el("p", "vide", "Pas encore connecté·e (mot de passe provisoire non changé)."));
-    c.append(el("p", null, "Badges (" + s.badges.length + ") : " + (s.badges.length ? s.badges.join(", ") : "aucun")));
-
-    const f = el("form", "outils");
-    const sel = el("select");
-    sel.setAttribute("aria-label", "Badge à attribuer");
-    vue.badgesManuels.forEach(b => { const o = el("option", null, b.famille + " · " + b.nom); o.value = b.id; sel.append(o); });
-    const com = el("input"); com.placeholder = "Commentaire (facultatif, 200 caractères)"; com.maxLength = 200;
-    com.setAttribute("aria-label", "Commentaire");
-    const ok = el("button", "btn", "Attribuer ce badge"); ok.type = "submit";
-    f.append(sel, com, ok);
-    f.addEventListener("submit", ev => { ev.preventDefault(); agir(async () => {
-      const r = await appeler("refBadge", { cible: s.code, idBadge: sel.value, commentaire: com.value });
-      if (r.erreur) { dire(r.erreur); return; }
-      dire("Badge « " + r.badge + " » attribué à " + s.code + ".");
-      await charger();
-    }); });
-    c.append(f);
-
-    if (vue.role === "admin") {
-      const b = el("button", "btn", "Réinitialiser le mot de passe"); b.type = "button";
-      let arme = false;
-      b.addEventListener("click", () => agir(async () => {
-        if (!arme) { arme = true; b.textContent = "Confirmer la réinitialisation de " + s.code; return; }
-        const r = await appeler("adminReinit", { cible: s.code });
-        arme = false; b.textContent = "Réinitialiser le mot de passe";
-        if (r.erreur) { dire(r.erreur); return; }
-        dire("Code provisoire de " + r.cible + " : " + r.provisoire + " — note-le maintenant, il ne sera plus affiché.");
-        window.scrollTo(0, 0);
-      }));
-      c.append(b);
-    }
-    d.append(c);
-    return d;
-  }
-
-  async function charger() {
-    const v = await appeler("refVue");
-    if (v.erreur) { sessionStorage.removeItem("qg_token"); montrer("zone-connexion"); dire(v.erreur); return; }
-    vue = v;
-    ID("r-nb").textContent = v.sentinelles.length;
-    ID("r-mod").textContent = v.sentinelles.reduce((t, s) => t + s.modules, 0);
-    ID("r-liste").replaceChildren(...v.sentinelles.map(carte));
-    const dm = await appeler("refDemandes");
-    const aTraiter = (dm.demandes || []).filter(x => x.statut !== "Traitée");
-    ID("r-dem").textContent = aTraiter.length;
-    ID("r-demandes").replaceChildren(...(aTraiter.length ? aTraiter.map(x => {
-      const p = el("div", "demande");
-      p.append(el("p", null, x.code + " · " + x.date + " · " + x.motif + (x.dispo ? " (dispo : " + x.dispo + ")" : "")));
-      const b = el("button", "btn", "Marquer comme traitée"); b.type = "button";
-      b.addEventListener("click", () => agir(async () => {
-        const r = await appeler("refTraiter", { id: x.id });
-        if (r.erreur) { dire(r.erreur); return; }
-        await charger();
-      }));
-      p.append(b);
-      return p;
-    }) : [el("p", "vide", "Aucune demande en attente.")]));
-    montrer("zone-ref");
-    chargerMessages().catch(() => ID("msg-liste").replaceChildren(el("p", "vide", "Messages indisponibles pour le moment.")));
-  }
-
-  async function chargerMessages() {
-    const m = await appeler("refMessages");
-    if (m.erreur) { ID("msg-liste").replaceChildren(el("p", "vide", m.erreur)); return; }
-    const sel = ID("msg-dest");
-    const choix = sel.value;
-    sel.replaceChildren(...[["Tous", "Tous les référents"]].concat(m.referents.filter(c => c !== m.moi).map(c => [c, c])).map(([v, t]) => { const o = el("option", null, t); o.value = v; return o; }));
-    if ([...sel.options].some(o => o.value === choix)) sel.value = choix;
-    ID("msg-liste").replaceChildren(...(m.messages.length ? m.messages.map(x => {
-      const c = el("article", "message-ref" + (x.auteur === m.moi ? " mien" : ""));
-      c.append(el("p", "message-meta", x.auteur + " → " + (x.destinataire === "Tous" ? "tous" : x.destinataire) + " · " + x.date));
-      c.append(el("p", "message-texte", x.message));
-      if (x.lienUrl) { const p = el("p"); p.append(lienFiche("📎 " + (x.lienLibelle || "Document"), x.lienUrl)); c.append(p); }
-      if (x.supprimable) {
-        const b = el("button", "lien-discret", "Archiver"); b.type = "button";
-        b.addEventListener("click", () => agir(async () => {
-          const r = await appeler("refArchiver", { id: x.id });
-          if (r.erreur) { dire(r.erreur); return; }
-          await chargerMessages();
-        }));
-        c.append(b);
-      }
-      return c;
-    }) : [el("p", "vide", "Aucun message pour le moment.")]));
-  }
-
-  ID("msg-form").addEventListener("submit", ev => {
-    ev.preventDefault();
-    agir(async () => {
-      const r = await appeler("refPoster", { destinataire: ID("msg-dest").value, message: ID("msg-texte").value,
-        lienLibelle: ID("msg-lien-lib").value, lienUrl: ID("msg-lien-url").value });
-      if (r.erreur) { dire(r.erreur); window.scrollTo(0, 0); return; }
-      dire("");
-      ID("msg-texte").value = ""; ID("msg-lien-lib").value = ""; ID("msg-lien-url").value = "";
-      await chargerMessages();
-    });
-  });
-
-  ID("zone-connexion").addEventListener("submit", ev => {
-    ev.preventDefault();
-    agir(async () => {
-      const r = await appeler("connexion", { code: ID("code").value, mdp: ID("mdp").value });
-      ID("mdp").value = "";
-      if (r.erreur) { dire(r.erreur); return; }
-      if (r.role !== "referent" && r.role !== "admin") {
-        sessionStorage.setItem("qg_token", r.token);
-        await appeler("deconnexion"); sessionStorage.removeItem("qg_token");
-        dire("Ce compte n’est pas un compte référent."); return;
-      }
-      sessionStorage.setItem("qg_token", r.token);
-      if (r.doitChanger) { montrer("zone-changement"); dire("Première connexion : choisis ton mot de passe personnel."); return; }
-      dire(""); await charger();
-    });
-  });
-
-  ID("zone-changement").addEventListener("submit", ev => {
-    ev.preventDefault();
-    agir(async () => {
-      const a = ID("nv-mdp").value, b = ID("nv-mdp2").value;
-      if (a !== b) { dire("Les deux mots de passe ne sont pas identiques."); return; }
-      const r = await appeler("changerMdp", { nouveau: a });
-      if (r.erreur) { dire(r.erreur); return; }
-      ID("nv-mdp").value = ""; ID("nv-mdp2").value = "";
-      dire(""); await charger();
-    });
-  });
-
-  ID("btn-deco").addEventListener("click", () => agir(async () => {
-    await appeler("deconnexion");
-    sessionStorage.removeItem("qg_token");
-    montrer("zone-connexion");
-    dire("Tu es déconnecté·e.");
-  }));
-
-  montrer("zone-connexion");
-  if (!CONFIG.API_URL) { dire("La connexion n’est pas encore configurée."); return; }
-  if (jeton()) agir(charger);
-}
-
-// Fiches missions : contenu lu dans la feuille FICHES_MISSIONS. L’auto-positionnement reste dans la page, rien n’est enregistré.
+// Fiches missions : l’auto-positionnement reste dans la page, rien n’est enregistré.
 const FICHE_GLYPHE = { "Voir": "eye", "Écouter": "ear", "Agir": "bolt", "Protéger": "shield" };
 function listeFiche(texte, cls) {
   const ul = el("ul", cls || "liste-fiche");
@@ -897,13 +697,37 @@ function lienFiche(libelle, url) {
   if (/^https?:/.test(url)) { a.target = "_blank"; a.rel = "noopener noreferrer"; a.append(el("span", "ext", " ↗")); }
   return a;
 }
+function imprimerFiche(f) {
+  imprimer("Fiche-mission-" + nomFichier(f.Famille), doc => {
+    enteteDoc(doc, "Mission " + f.Famille.toUpperCase(), f.Role);
+    ligne(doc, "h2", null, "Qualités attendues");
+    const ul = ligne(doc, "ul", "doc-cases");
+    String(f.Qualites || "").split("\n").map(t => t.trim()).filter(Boolean).forEach(t => ligne(ul, "li", null, "☐ " + t));
+    ligne(doc, "p", "doc-note", "Coche à la main les qualités dans lesquelles tu te reconnais. Une qualité non cochée, c’est une qualité à développer.");
+    ligne(doc, "h2", null, "Mise en situation");
+    ligne(doc, "p", null, f.Cas);
+    ligne(doc, "p", "doc-petit-titre", "Pour réfléchir");
+    ligne(doc, "div").append(listeFiche(f.Questions));
+    ligne(doc, "h2", null, "Pièges à repérer");
+    ligne(doc, "div").append(listeFiche(f.Pieges));
+    ligne(doc, "h2", null, "Ma limite");
+    ligne(doc, "p", "doc-encadre", f.Limite);
+    const liens = String(f.Liens || "").split("\n").map(l => l.split("|")).filter(p => p[0] && p[1]);
+    if (liens.length) {
+      ligne(doc, "h2", null, "Pour aller plus loin");
+      const u = ligne(doc, "ul", "doc-liens");
+      liens.forEach(p => ligne(u, "li", null, p[0].trim() + " : " + p[1].trim()));
+    }
+    piedDoc(doc);
+  });
+}
 async function initFiches() {
   const zone = document.getElementById("fiches-liste");
-  let data, miennes = [];
+  let data;
   try { data = await lireFeuille("FICHES_MISSIONS"); }
   catch (e) { zone.replaceChildren(el("p", "vide", "Impossible de charger les fiches pour le moment. Réessaie plus tard.")); return; }
   if (!data || !data.length) { zone.replaceChildren(el("p", "vide", "Les fiches arrivent bientôt.")); return; }
-  try { const p = await appeler("profil"); if (p && Array.isArray(p.missions)) miennes = p.missions; } catch (e) { /* facultatif */ }
+  const miennes = lireEtat().missions;
   const choisies = f => miennes.length > 0 && miennes.length < 4 && miennes.indexOf(f) >= 0;
   const tri = data.slice().sort((a, b) => (choisies(b.Famille) - choisies(a.Famille)) || (Number(a.Ordre) - Number(b.Ordre)));
   const frag = document.createDocumentFragment();
@@ -915,8 +739,7 @@ async function initFiches() {
     const ico = medaille({ id: "", nom: f.Famille, famille: f.Famille, glyphe: FICHE_GLYPHE[f.Famille] }, true);
     ico.setAttribute("class", "medaille obtenue fiche-ico");
     const titre = el("div");
-    const h = el("h3", null, "Mission " + f.Famille.toUpperCase());
-    titre.append(h);
+    titre.append(el("h3", null, "Mission " + f.Famille.toUpperCase()));
     if (choisies(f.Famille)) titre.append(el("span", "etiquette", "Ta mission"));
     titre.append(el("p", "fiche-role", f.Role));
     tete.append(ico, titre);
@@ -968,19 +791,20 @@ async function initFiches() {
     liens.forEach(([lib, url]) => { const li = el("li"); li.append(lienFiche(lib, url)); ul2.append(li); });
     plus.append(ul2);
     art.append(plus);
+    art.append(boutonPdf("Cette fiche en PDF", () => imprimerFiche(f)));
     frag.append(art);
   });
   zone.replaceChildren(frag);
 }
 
-// Bibliothèque de ressources : fiches internes (texte du Sheet) et liens officiels vérifiés.
-function contenuRessource(texte) {
-  const bloc = el("div", "res-contenu");
+// Bibliothèque de ressources : fiches internes et liens officiels vérifiés.
+function contenuRessource(texte, doc) {
+  const bloc = doc || el("div", "res-contenu");
   let ul = null;
   String(texte || "").split("\n").forEach(l => {
     const t = l.trim();
     if (!t) { ul = null; return; }
-    if (t.indexOf("## ") === 0) { ul = null; bloc.append(el("h4", null, t.slice(3))); return; }
+    if (t.indexOf("## ") === 0) { ul = null; bloc.append(el(doc ? "h2" : "h4", null, t.slice(3))); return; }
     if (t.indexOf("- ") === 0) { if (!ul) { ul = el("ul", "liste-fiche"); bloc.append(ul); } ul.append(el("li", null, t.slice(2))); return; }
     ul = null; bloc.append(el("p", null, t));
   });
@@ -1002,13 +826,14 @@ async function initRessources() {
   [...new Set(data.map(r => r.Type))].forEach(t => { const o = el("option", null, t); o.value = t; selType.append(o); });
   let famille = "";
   const familles = ["", "Voir", "Écouter", "Agir", "Protéger", "Socle", "Urgence"];
-  const nomFamille = f => f || "Tout";
   familles.forEach(f => {
-    const b = el("button", "puce", nomFamille(f)); b.type = "button";
+    const b = el("button", "puce", f || "Tout"); b.type = "button";
     b.setAttribute("aria-pressed", f === famille ? "true" : "false");
     b.addEventListener("click", () => { famille = f; puces.querySelectorAll(".puce").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false")); afficher(); });
     puces.append(b);
   });
+  // Pour le badge « Curieux » : on retient seulement le code des ressources ouvertes, sur l'appareil.
+  const noter = r => { try { LOCAL.noterRessource(r.ID_Ressource); } catch (e) { /* facultatif */ } };
   function carte(r) {
     const lien = r.Lien || "";
     const meta = [r.Type, r.Duree, r.Source].filter(x => x).join(" · ");
@@ -1016,6 +841,14 @@ async function initRessources() {
       const d = el("details", "res-carte");
       const s = el("summary"); s.append(el("strong", null, r.Titre), el("span", "res-meta", meta));
       d.append(s, el("p", "res-resume", r.Resume), contenuRessource(r.Contenu));
+      d.append(boutonPdf("Cette fiche en PDF", () => imprimer("Fiche-" + nomFichier(r.Titre), doc => {
+        enteteDoc(doc, r.Titre, meta);
+        if (r.Resume) ligne(doc, "p", "doc-chapo", r.Resume);
+        contenuRessource(r.Contenu, doc);
+        if (/^https?:/.test(lien)) ligne(doc, "p", "doc-note", "Source : " + lien);
+        piedDoc(doc);
+      })));
+      d.addEventListener("toggle", () => { if (d.open) noter(r); });
       return d;
     }
     const c = el("article", "res-carte res-lien");
@@ -1024,9 +857,10 @@ async function initRessources() {
       const a = el("a", "btn", /^tel:/.test(lien) ? "Appeler" : "Ouvrir le site");
       a.href = lien;
       if (/^https?:/.test(lien)) { a.target = "_blank"; a.rel = "noopener noreferrer"; a.append(el("span", "ext", " ↗")); }
+      a.addEventListener("click", () => noter(r));
       c.append(a);
     }
-    if (r.Verifie_le) c.append(el("p", "discret", "Lien vérifié le " + r.Verifie_le.split("-").reverse().join("/") + "."));
+    if (r.Verifie_le) c.append(el("p", "discret", "Lien vérifié le " + dateFr(r.Verifie_le) + "."));
     return c;
   }
   function afficher() {
@@ -1043,20 +877,33 @@ async function initRessources() {
   afficher();
 }
 
-const PAGES_PROTEGEES = ["missions", "parcours", "portfolio", "faq", "urgence", "fiches", "ressources"];
-if (PAGES_PROTEGEES.indexOf(document.body.dataset.page) >= 0 && !jeton()) {
-  location.replace("index.html");
-  throw new Error("Connexion requise");
+// Numéros d'urgence : la page elle-même s'imprime en une fiche.
+function initUrgence() {
+  const z = document.getElementById("urgence-pdf");
+  if (!z) return;
+  z.append(boutonPdf("Garder ces numéros en PDF", () => imprimer("Numeros-urgence-QG", doc => {
+    enteteDoc(doc, "Numéros d’urgence et d’écoute", "À garder sur ton téléphone ou dans ton agenda.");
+    const src = document.querySelector("main").cloneNode(true);
+    src.querySelectorAll("button, .btn-pdf, script, #urgence-pdf").forEach(x => x.remove());
+    const h = src.querySelector("h2"); if (h) h.remove();
+    doc.append(...src.childNodes);
+    piedDoc(doc);
+  })));
 }
+
+// Ancien jeton de connexion (version précédente du site) : on le retire s'il traîne.
+try { sessionStorage.removeItem("qg_token"); } catch (e) { /* rien */ }
+
 construireCadre();
-if (document.body.dataset.page === "faq") initFaq();
-if (document.body.dataset.page === "portfolio") initPortfolio();
-if (document.body.dataset.page === "missions") initMissions();
-if (document.body.dataset.page === "parcours") initParcours();
-if (document.body.dataset.page === "fiches") initFiches();
-if (document.body.dataset.page === "ressources") initRessources();
-if (document.body.dataset.page === "index") initEntree();
-if (document.body.dataset.page === "referent") initReferent();
+const PAGE = document.body.dataset.page;
+if (PAGE === "faq") initFaq();
+if (PAGE === "portfolio") initPortfolio();
+if (PAGE === "missions") initMissions();
+if (PAGE === "parcours") initParcours();
+if (PAGE === "fiches") initFiches();
+if (PAGE === "ressources") initRessources();
+if (PAGE === "index") initAccueil();
+if (PAGE === "urgence") initUrgence();
 
 
 // ---------- Application installable (service worker + invitation à installer) ----------
@@ -1078,8 +925,8 @@ function proposerInstallation() {
   zone.id = "zone-install";
   zone.setAttribute("aria-label", "Installer l’application");
   zone.append(el("p", "install-texte", invitationInstall
-    ? "Installe le QG sur ton téléphone : il s’ouvre comme une appli, en plein écran."
-    : "Pour l’avoir comme une appli : touche le bouton Partager, puis « Sur l’écran d’accueil »."));
+    ? "Installe le QG sur ton téléphone : il s’ouvre comme une appli et garde mieux ta progression."
+    : "Pour l’avoir comme une appli (et mieux garder ta progression) : touche le bouton Partager, puis « Sur l’écran d’accueil »."));
   if (invitationInstall) {
     const b = el("button", "btn", "Installer l’appli");
     b.type = "button";
