@@ -1,11 +1,11 @@
 // Le QG des Sentinelles : service worker.
 // Garde uniquement les fichiers du site (pages, styles, scripts, images) pour un lancement rapide
 // et un accès hors connexion. Il n'y a aucun serveur : la progression reste dans le navigateur (local.js).
-const VERSION = "qg-v3";
+const VERSION = "qg-v4";
 const COQUILLE = [
   "./", "index.html", "missions.html", "parcours.html", "faq.html", "portfolio.html", "urgence.html",
   "ressources.html", "fiches.html", "mentions-legales.html", "styles.css", "app.js", "badges.js",
-  "local.js", "manifest.webmanifest", "img/icone.svg", "img/icone-192.png", "img/icone-512.png",
+  "local.js", "entrainement.js", "entrainement.html", "manifest.webmanifest", "img/icone.svg", "img/icone-192.png", "img/icone-512.png",
   "img/apple-touch-icon.png", "img/mission-sentinelle.jpg",
   // Contenus pédagogiques : disponibles même sans connexion.
   "data/FAQ.json", "data/PARCOURS.json", "data/MODULES.json", "data/MISSIONS_FLASH.json", "data/DEFIS.json",

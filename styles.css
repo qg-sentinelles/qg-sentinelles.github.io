@@ -368,3 +368,21 @@ html{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none}
 .doc h1,.doc h2,.doc h3,.doc h4,.doc p,.doc li,.doc strong{color:#000;text-shadow:none}
 .doc .doc-note,.doc .doc-pied{color:#444}
 }
+
+/* ----- Entraînement libre ----- */
+.ent-themes{list-style:none;margin:0;padding:0;display:grid;gap:.6rem}
+.ent-theme{display:block;width:100%;text-align:left;padding:.85rem 1rem;border:1px solid var(--trait);border-radius:10px;background:rgba(3,21,54,.55);color:var(--os);font:inherit;cursor:pointer}
+.ent-theme:hover:not([disabled]){border-color:var(--or)}
+.ent-theme[disabled]{opacity:.55;cursor:default}
+.ent-theme strong{display:block;color:var(--or-clair)}
+.ent-theme span{display:block;font-size:.9rem;margin-top:.15rem}
+.ent-theme .ent-meta{color:var(--brume);font-size:.82rem}
+.ent-tete{display:flex;justify-content:space-between;align-items:baseline;margin:.4rem 0}
+.ent-chrono{font-variant-numeric:tabular-nums;color:var(--brume)}
+.ent-carte{margin:.9rem 0}
+.ent-carte .btn-choix{display:block;width:100%;text-align:left;margin:.45rem 0}
+.btn-choix.bonne{border-color:#4CC38A!important;background:rgba(76,195,138,.18)!important}
+.btn-choix.mauvaise{border-color:#E8896B!important;background:rgba(232,137,107,.18)!important}
+.ent-carte .quiz-retour{margin:.7rem 0}
+.ent-bilan{text-align:center}
+.ent-score{font-size:2.6rem;font-weight:800;color:var(--or-clair);margin:.2rem 0;text-shadow:0 0 18px rgba(242,183,5,.35)}

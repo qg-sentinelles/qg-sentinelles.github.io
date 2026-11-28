@@ -3,6 +3,7 @@
 // Aucun compte, aucun serveur : les contenus sont des fichiers du site (data/*.json)
 // et la progression reste sur l'appareil (voir local.js). Rien n'est envoyé.
 
+const PAGES_SOUS = { entrainement: "parcours", fiches: "parcours" };
 const PAGES = [
   { id: "index", href: "index.html", ico: "accueil", nom: "Accueil" },
   { id: "missions", href: "missions.html", ico: "mission", nom: "J’agis" },
@@ -68,7 +69,7 @@ function construireCadre() {
     const a = el("a");
     a.href = p.href;
     a.append(icone(p.ico), el("span", null, p.nom));
-    if (p.id === page) a.setAttribute("aria-current", "page");
+    if (p.id === page || PAGES_SOUS[page] === p.id) a.setAttribute("aria-current", "page");
     nav.append(a);
   });
   document.body.prepend(haut, nav);
@@ -904,6 +905,7 @@ if (PAGE === "fiches") initFiches();
 if (PAGE === "ressources") initRessources();
 if (PAGE === "index") initAccueil();
 if (PAGE === "urgence") initUrgence();
+if (PAGE === "entrainement") initEntrainement();
 
 
 // ---------- Application installable (service worker + invitation à installer) ----------

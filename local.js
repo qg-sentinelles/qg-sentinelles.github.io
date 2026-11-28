@@ -63,7 +63,7 @@ function normaliserEtat(e) {
 }
 function effacerTout() {
   ETAT_MEMO = null;
-  try { localStorage.removeItem(CLE_LOCALE); } catch (x) { /* rien à effacer */ }
+  try { localStorage.removeItem(CLE_LOCALE); localStorage.removeItem("qg_entrainement_v1"); } catch (x) { /* rien à effacer */ }
 }
 // Demande au navigateur de ne pas effacer la progression de lui-même (si possible).
 function demanderStockageDurable() {
