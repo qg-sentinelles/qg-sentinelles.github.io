@@ -272,6 +272,43 @@ const LOCAL = {
     };
   },
 
+  // Compétences psychosociales : une compétence est acquise quand tous ses modules sont validés.
+  async competences() {
+    const [c, comps] = await Promise.all([contenus(), lireFeuille("COMPETENCES")]);
+    const e = lireEtat();
+    const famDomaine = { "Observer": "Voir", "Écouter": "Écouter", "Agir": "Agir", "Protéger": "Protéger" };
+    const mfParFamille = {};
+    Object.keys(e.mf).forEach(k => { const m = c.mf.filter(x => x.Code_MF === k)[0]; if (m) mfParFamille[m.Famille] = (mfParFamille[m.Famille] || 0) + 1; });
+    const liste = comps.map(k => {
+      const mods = c.modules.filter(m => m.Competence_Principale === k.ID_Competence);
+      const faits = mods.filter(m => e.modules[m.ID_Module]).length;
+      const dates = mods.map(m => e.modules[m.ID_Module]).filter(Boolean).sort();
+      return {
+        id: k.ID_Competence, code: k.Code, domaine: k.Domaine, titre: k.Titre, description: k.Description,
+        famille: k.CPS_Famille, cps: k.CPS, faits, total: mods.length,
+        modules: mods.map(m => ({ titre: m.Titre, fait: !!e.modules[m.ID_Module] })),
+        statut: mods.length && faits === mods.length ? "acquise" : faits ? "en cours" : "à venir",
+        date: mods.length && faits === mods.length ? dates[dates.length - 1] : ""
+      };
+    }).filter(k => k.total > 0);
+    const domaines = [...new Set(liste.map(k => k.domaine))].map(d => ({
+      nom: d, comps: liste.filter(k => k.domaine === d),
+      pratique: famDomaine[d] ? (mfParFamille[famDomaine[d]] || 0) : null
+    }));
+    const familles = ["Cognitives", "Émotionnelles", "Sociales"].map(f => {
+      const l = liste.filter(k => k.famille === f);
+      return { nom: f, acquises: l.filter(k => k.statut === "acquise").length, total: l.length,
+        cps: [...new Set(l.map(k => k.cps))].map(n => ({ nom: n, acquises: l.filter(k => k.cps === n && k.statut === "acquise").length, total: l.filter(k => k.cps === n).length })) };
+    });
+    return {
+      liste, domaines, familles,
+      acquises: liste.filter(k => k.statut === "acquise").length, total: liste.length,
+      minutes: c.modules.filter(m => e.modules[m.ID_Module]).reduce((t, m) => t + (parseInt(m.Duree, 10) || 0), 0),
+      modulesFaits: Object.keys(e.modules).length, missionsFaites: Object.keys(e.mf).length,
+      defis: Object.keys(e.defis).length, debut: e.debut
+    };
+  },
+
   // Sauvegarde dans un fichier (pour changer de téléphone) : seulement des codes et des dates.
   exporter() {
     const blob = new Blob([JSON.stringify(lireEtat())], { type: "application/json" });

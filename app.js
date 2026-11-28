@@ -215,6 +215,91 @@ function imprimerDocument(type, d) {
 }
 
 // =====================================================================
+// Compétences psychosociales (CPS) : tableau dans « Mon parcours » et attestation PDF.
+// =====================================================================
+const ICONE_STATUT = { "acquise": "✔", "en cours": "◐", "à venir": "○" };
+function minuscule(t) { return t ? t.charAt(0).toLowerCase() + t.slice(1) : t; }
+function dureeFormation(min) { return min >= 60 ? Math.floor(min / 60) + " h " + String(min % 60).padStart(2, "0") : min + " min"; }
+
+function afficherCompetences(zone, k) {
+  const frag = document.createDocumentFragment();
+  frag.append(el("p", "chapo", "Une compétence est acquise quand tu as validé tous les modules qui la travaillent. " + k.acquises + " compétence" + (k.acquises > 1 ? "s" : "") + " acquise" + (k.acquises > 1 ? "s" : "") + " sur " + k.total + "."));
+  const stats = el("div", "stats");
+  k.familles.forEach(f => { const d = el("div"); d.append(el("b", null, f.acquises + "/" + f.total), el("span", null, f.nom)); stats.append(d); });
+  frag.append(stats);
+  k.domaines.forEach(d => {
+    const acq = d.comps.filter(c => c.statut === "acquise").length;
+    const det = el("details", "cps-domaine");
+    det.append(el("summary", null, (acq === d.comps.length ? "✔ " : "") + d.nom + " (" + acq + "/" + d.comps.length + ")"));
+    const ul = el("ul", "cps-liste");
+    d.comps.forEach(c => {
+      const li = el("li", "cps-" + c.statut.replace(" ", "-"));
+      const t = el("div");
+      t.append(el("strong", null, c.titre), el("span", "cps-etiquette", c.cps + " · " + c.famille.toLowerCase()));
+      t.append(el("span", "cps-desc", c.description + " · " + (c.statut === "acquise" ? "acquise le " + dateFr(c.date) : c.statut === "en cours" ? "en cours : " + c.faits + "/" + c.total + " modules" : "à venir")));
+      li.append(el("span", "cps-icone", ICONE_STATUT[c.statut]), t);
+      li.querySelector(".cps-icone").setAttribute("aria-label", c.statut);
+      ul.append(li);
+    });
+    det.append(ul);
+    if (d.pratique !== null) det.append(el("p", "discret", "Mise en pratique : " + d.pratique + " Mission" + (d.pratique > 1 ? "s" : "") + " Flash réalisée" + (d.pratique > 1 ? "s" : "") + "."));
+    frag.append(det);
+  });
+  zone.replaceChildren(frag);
+}
+
+function imprimerAttestation(k) {
+  imprimer("Attestation-competences-Sentinelle", doc => {
+    enteteDoc(doc, "Attestation de compétences psychosociales", "Dispositif Sentinelles · prévention du harcèlement scolaire · année 2026-2027");
+    const qui = ligne(doc, "p", "doc-qui");
+    qui.append("Délivrée à : ");
+    qui.append(el("span", "doc-blanc-ligne", ""));
+    ligne(doc, "p", "doc-note", "(nom, prénom et classe à écrire à la main)");
+    ligne(doc, "p", null, "Dans le cadre du dispositif des Sentinelles du lycée, l’élève a suivi " + k.modulesFaits + " module" + (k.modulesFaits > 1 ? "s" : "") + " de formation (" + dureeFormation(k.minutes) + "), réalisé " + k.missionsFaites + " Mission" + (k.missionsFaites > 1 ? "s" : "") + " Flash sur le terrain et participé à " + k.defis + " défi" + (k.defis > 1 ? "s" : "") + " collectif" + (k.defis > 1 ? "s" : "") + ". Chaque module est validé par un quiz.");
+    const acquises = k.liste.filter(c => c.statut === "acquise");
+    ligne(doc, "h2", null, "Compétences acquises (" + acquises.length + " sur " + k.total + ")");
+    k.familles.forEach(f => {
+      const dansF = acquises.filter(c => c.famille === f.nom);
+      if (!dansF.length) return;
+      ligne(doc, "h3", null, "Compétences " + f.nom.toLowerCase());
+      f.cps.forEach(p => {
+        const dansP = dansF.filter(c => c.cps === p.nom);
+        if (!dansP.length) return;
+        ligne(doc, "p", "doc-petit-titre", p.nom);
+        const ul = ligne(doc, "ul");
+        dansP.forEach(c => {
+          const li = ligne(doc, "li");
+          li.append(el("strong", null, c.titre), document.createTextNode(" : " + minuscule(c.description) + " (" + c.domaine.toLowerCase() + ", validée le " + dateFr(c.date) + ")"));
+        });
+      });
+    });
+    const enCours = k.liste.filter(c => c.statut === "en cours");
+    if (enCours.length) {
+      ligne(doc, "h2", null, "Compétences en cours d’acquisition");
+      ligne(doc, "p", null, enCours.map(c => c.titre).join(" · ") + ".");
+    }
+    const bloc = ligne(doc, "section", "doc-groupe");
+    ligne(bloc, "h2", null, "Pour un CV, un dossier ou un entretien");
+    const ex = ligne(bloc, "div", "doc-encadre");
+    ligne(ex, "p", "doc-encadre-titre", "Exemple de ligne de CV");
+    ligne(ex, "p", null, "Sentinelle du lycée (2026-2027) : formation à la prévention du harcèlement scolaire (" + dureeFormation(k.minutes) + "), actions de bienveillance et d’entraide au sein de l’établissement.");
+    const savoir = acquises.slice(0, 5).map(c => minuscule(c.titre));
+    if (savoir.length) {
+      ligne(ex, "p", "doc-encadre-titre", "Ce que je sais faire");
+      const phrase = savoir.join(", "); ligne(ex, "p", null, phrase.charAt(0).toUpperCase() + phrase.slice(1) + ".");
+    }
+    ligne(ex, "p", "doc-encadre-titre", "En entretien de stage ou d’orientation (exemple à redire avec tes mots)");
+    ligne(ex, "p", null, "« Au lycée, je me suis engagé(e) comme Sentinelle contre le harcèlement. J’ai appris à observer sans juger, à écouter et à savoir quand passer le relais à un adulte. Ça m’a appris à travailler en équipe et à garder mon calme. »");
+    ligne(doc, "p", "doc-note", "Les compétences sont classées selon les trois catégories de compétences psychosociales (cognitives, émotionnelles, sociales) retenues par Santé publique France dans son référentiel de 2022.");
+    const visa = ligne(doc, "div", "doc-visa");
+    const g = ligne(visa, "div"); ligne(g, "p", null, "Visa du référent Sentinelles"); ligne(g, "p", "doc-note", "Date et signature");
+    const d = ligne(visa, "div"); ligne(d, "p", null, "Cachet de l’établissement"); ligne(d, "p", "doc-note", "Lycée professionnel Saint-Bénigne, Pontarlier");
+    ligne(doc, "p", "doc-note", "Cette attestation est générée par l’élève sur son appareil. Elle n’a de valeur qu’avec le visa du référent.");
+    piedDoc(doc);
+  });
+}
+
+// =====================================================================
 // Choix des missions (Voir, Écouter, Agir, Protéger) : gardé sur l'appareil.
 // =====================================================================
 function choixMissions(apres) {
@@ -338,6 +423,20 @@ function initPortfolio() {
   }
   ID("mes-missions").replaceChildren(choixMissions(() => afficherProfil()));
 
+  async function chargerCompetences() {
+    try { afficherCompetences(ID("mes-competences"), await LOCAL.competences()); }
+    catch (e) { ID("mes-competences").replaceChildren(el("p", "vide", "Impossible de charger tes compétences pour le moment.")); }
+  }
+  chargerCompetences();
+  ID("btn-attestation").addEventListener("click", async () => {
+    try {
+      const k = await LOCAL.competences();
+      if (!k.acquises) { dire("Ton attestation se remplit dès que tu as acquis une première compétence : termine tous les modules d’une compétence dans « J’apprends »."); return; }
+      dire("");
+      imprimerAttestation(k);
+    } catch (e) { dire("Impossible de préparer l’attestation pour le moment."); }
+  });
+
   async function document_(type) {
     try {
       const d = await LOCAL.portfolio();
@@ -364,7 +463,7 @@ function initPortfolio() {
     if (r.erreur) { dire(r.erreur); return; }
     dire("Progression restaurée.");
     ID("mes-missions").replaceChildren(choixMissions(() => afficherProfil()));
-    await afficherProfil();
+    await afficherProfil(); chargerCompetences();
   });
   let arme = false;
   const eff = ID("btn-effacer");
@@ -374,7 +473,7 @@ function initPortfolio() {
     arme = false; eff.textContent = "Tout effacer sur cet appareil";
     dire("Toute ta progression a été effacée de cet appareil.");
     ID("mes-missions").replaceChildren(choixMissions(() => afficherProfil()));
-    await afficherProfil();
+    await afficherProfil(); chargerCompetences();
   });
 
   demanderStockageDurable();
